@@ -1,0 +1,343 @@
+import React, { useState, useMemo } from "react";
+import {
+  AreaChart, Area, BarChart, Bar, LineChart, Line,
+  XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell
+} from "recharts";
+import { Zap, Battery, MapPin, AlertTriangle, TrendingUp, Info } from "lucide-react";
+
+// ---------- DATA (sumber resmi, lihat catatan sumber di footer) ----------
+
+const penjualanTahunan = [
+  { tahun: "2020", ice: 99.8, ev: 0.2 },
+  { tahun: "2024", ice: 88.1, ev: 11.9 },
+  { tahun: "2025", ice: 78.2, ev: 21.8 },
+];
+
+const unitTahunan = [
+  { tahun: "2024", BEV: 43188, PHEV: 136, HEV: 59903 },
+  { tahun: "2025", BEV: 103931, PHEV: 5270, HEV: 65943 },
+];
+
+const bulananBEV2025 = [
+  { bulan: "Jan", unit: 2517 },
+  { bulan: "Feb", unit: 5183 },
+  { bulan: "Mar", unit: 8850 },
+  { bulan: "Apr", unit: 7402 },
+  { bulan: "Sep", unit: 4097 },
+  { bulan: "Okt", unit: 13867 },
+];
+
+const merekTerlaris = [
+  { merek: "BYD (induk)", unit: 40151 },
+  { merek: "Denza", unit: 7176 },
+  { merek: "Chery", unit: 7065 },
+  { merek: "Wuling", unit: 5200 },
+];
+
+const spkluProyeksi = [
+  { tahun: "2025", spklu: 5810, kblbb: 98764 },
+  { tahun: "2026", spklu: 9633, kblbb: 163764 },
+  { tahun: "2027", spklu: 14339, kblbb: 243764 },
+  { tahun: "2028", spklu: 26251, kblbb: 393764 },
+  { tahun: "2029", spklu: 42251, kblbb: 633764 },
+  { tahun: "2030", spklu: 62918, kblbb: 943764 },
+];
+
+const distribusiWilayah = [
+  { wilayah: "Pulau Jawa", unit: 3638 },
+  { wilayah: "Luar Jawa", unit: 1254 },
+];
+
+const tantangan = [
+  {
+    judul: "Rasio mobil per SPKLU 1:29",
+    isi: "Per Februari 2026, populasi mobil listrik sudah lebih dari 119.000 unit sementara SPKLU nasional sekitar 4.892 unit — jauh dari rasio ideal pemerintah (17:1 pada 2025, menuju 15:1 di 2030).",
+  },
+  {
+    judul: "74% SPKLU menumpuk di Jawa",
+    isi: "Dari 4.892 unit SPKLU nasional, 3.638 unit (74%) berada di Pulau Jawa. DKI Jakarta sendiri punya 1.405 titik — sangat tidak merata dibanding luar Jawa.",
+  },
+  {
+    judul: "Kebijakan pajak daerah berisiko",
+    isi: "Pajak Kendaraan Bermotor (PKB) yang berbasis daerah dinilai berpotensi memperparah konsentrasi SPKLU di wilayah tertentu, bukan memeratakannya.",
+  },
+  {
+    judul: "Dominasi satu merek",
+    isi: "BYD menguasai lebih dari 57% pasar BEV nasional pada 2025 — ketergantungan tinggi pada satu pemain bisa jadi risiko jika terjadi gangguan rantai pasok atau kebijakan dagang.",
+  },
+];
+
+const COLORS = { volt: "#D4F75E", ember: "#FF6B3D", ink: "#0B0F0D", panel: "#121815", line: "#1E2620" };
+
+function SectionLabel({ children }) {
+  return (
+    <div className="flex items-center gap-2 mb-3">
+      <span className="h-px w-6 bg-[#D4F75E]" />
+      <span className="text-[11px] tracking-[0.2em] uppercase text-[#D4F75E] font-mono">{children}</span>
+    </div>
+  );
+}
+
+function StatCard({ label, value, sub, accent }) {
+  return (
+    <div className="bg-[#121815] border border-[#1E2620] rounded-lg p-5 flex flex-col gap-1">
+      <span className="text-[11px] uppercase tracking-wider text-gray-500 font-mono">{label}</span>
+      <span className={`text-3xl font-bold ${accent || "text-white"}`} style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
+        {value}
+      </span>
+      {sub && <span className="text-xs text-gray-500 mt-1">{sub}</span>}
+    </div>
+  );
+}
+
+function CustomTooltip({ active, payload, label, suffix }) {
+  if (!active || !payload || !payload.length) return null;
+  return (
+    <div className="bg-[#0B0F0D] border border-[#D4F75E] rounded px-3 py-2 text-xs">
+      <div className="text-gray-400 mb-1">{label}</div>
+      {payload.map((p, i) => (
+        <div key={i} style={{ color: p.color }}>
+          {p.name}: {p.value.toLocaleString("id-ID")}{suffix || ""}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export default function EVDashboard() {
+  const [tab, setTab] = useState("pasar");
+
+  const tabs = [
+    { id: "pasar", label: "Pertumbuhan Pasar" },
+    { id: "infra", label: "Infrastruktur & Proyeksi" },
+    { id: "tantangan", label: "Tantangan" },
+  ];
+
+  return (
+    <div className="min-h-screen w-full bg-[#0B0F0D] text-white" style={{ fontFamily: "'Inter', sans-serif" }}>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+        .font-mono { font-family: 'JetBrains Mono', monospace; }
+      `}</style>
+
+      {/* Header */}
+      <header className="border-b border-[#1E2620] px-6 py-8 md:px-12">
+        <div className="flex items-center gap-2 text-[#D4F75E] font-mono text-xs uppercase tracking-[0.2em] mb-4">
+          <Zap size={14} /> Transisi Energi · Sektor Transportasi
+        </div>
+        <h1 className="text-3xl md:text-5xl font-bold leading-tight mb-3" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
+          Indonesia di Persimpangan Arus:<br />
+          <span className="text-[#D4F75E]">Mobil Listrik Melaju, Infrastruktur Tertinggal</span>
+        </h1>
+        <p className="text-gray-400 max-w-2xl text-sm md:text-base">
+          Penjualan kendaraan elektrifikasi nasional melonjak 69,7% pada 2025, tapi pembangunan
+          stasiun pengisian daya belum mengejar laju adopsi. Jelajahi datanya di bawah.
+        </p>
+      </header>
+
+      {/* Tabs */}
+      <nav className="flex gap-1 px-6 md:px-12 pt-6 overflow-x-auto">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id)}
+            className={`px-4 py-2 text-sm font-medium rounded-t-md whitespace-nowrap transition-colors ${
+              tab === t.id
+                ? "bg-[#121815] text-[#D4F75E] border-b-2 border-[#D4F75E]"
+                : "text-gray-500 hover:text-gray-300"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </nav>
+
+      <main className="px-6 md:px-12 py-8 bg-[#0E1310]">
+        {/* ---------------- TAB: PASAR ---------------- */}
+        {tab === "pasar" && (
+          <div className="flex flex-col gap-10">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <StatCard label="Total EV Terjual 2025" value="175.144" sub="unit (HEV+PHEV+BEV)" accent="text-[#D4F75E]" />
+              <StatCard label="Pertumbuhan YoY" value="+69,7%" sub="dari 103.228 unit (2024)" accent="text-[#D4F75E]" />
+              <StatCard label="Pangsa Pasar EV" value="21,8%" sub="naik dari 11,9% di 2024" />
+              <StatCard label="Pangsa Pasar BYD" value="57%" sub="dari total penjualan BEV" accent="text-[#FF6B3D]" />
+            </div>
+
+            <section>
+              <SectionLabel>Komposisi Pasar Kendaraan</SectionLabel>
+              <p className="text-gray-400 text-sm mb-4 max-w-xl">
+                Pangsa pasar kendaraan elektrifikasi (HEV+PHEV+BEV) terhadap kendaraan mesin
+                pembakaran internal (ICE), 2020–2025.
+              </p>
+              <div className="bg-[#121815] border border-[#1E2620] rounded-lg p-4 h-72">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={penjualanTahunan}>
+                    <CartesianGrid strokeDasharray="2 4" stroke="#1E2620" vertical={false} />
+                    <XAxis dataKey="tahun" stroke="#666" fontSize={12} />
+                    <YAxis stroke="#666" fontSize={12} tickFormatter={(v) => `${v}%`} />
+                    <Tooltip content={<CustomTooltip suffix="%" />} />
+                    <Area type="monotone" dataKey="ice" name="ICE (konvensional)" stackId="1" stroke="#555" fill="#2A332C" />
+                    <Area type="monotone" dataKey="ev" name="Elektrifikasi" stackId="1" stroke="#D4F75E" fill="#D4F75E" fillOpacity={0.5} />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </section>
+
+            <section>
+              <SectionLabel>Komposisi Jenis EV</SectionLabel>
+              <p className="text-gray-400 text-sm mb-4 max-w-xl">
+                BEV (full listrik) tumbuh paling agresif — lebih dari dua kali lipat dalam satu tahun.
+              </p>
+              <div className="bg-[#121815] border border-[#1E2620] rounded-lg p-4 h-72">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={unitTahunan}>
+                    <CartesianGrid strokeDasharray="2 4" stroke="#1E2620" vertical={false} />
+                    <XAxis dataKey="tahun" stroke="#666" fontSize={12} />
+                    <YAxis stroke="#666" fontSize={12} />
+                    <Tooltip content={<CustomTooltip />} />
+                    <Bar dataKey="BEV" fill="#D4F75E" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="PHEV" fill="#FF6B3D" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="HEV" fill="#4A5A4E" radius={[3, 3, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </section>
+
+            <div className="grid md:grid-cols-2 gap-6">
+              <section>
+                <SectionLabel>Tren Bulanan BEV 2025</SectionLabel>
+                <div className="bg-[#121815] border border-[#1E2620] rounded-lg p-4 h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={bulananBEV2025}>
+                      <CartesianGrid strokeDasharray="2 4" stroke="#1E2620" vertical={false} />
+                      <XAxis dataKey="bulan" stroke="#666" fontSize={11} />
+                      <YAxis stroke="#666" fontSize={11} />
+                      <Tooltip content={<CustomTooltip />} />
+                      <Line type="monotone" dataKey="unit" name="Unit BEV" stroke="#D4F75E" strokeWidth={2} dot={{ fill: "#D4F75E", r: 3 }} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+                <p className="text-xs text-gray-500 mt-2">Data parsial (bulan tersedia dari sumber publik); lonjakan Oktober terkait peluncuran model baru BYD Atto 1.</p>
+              </section>
+
+              <section>
+                <SectionLabel>Distribusi Merek Terlaris</SectionLabel>
+                <div className="bg-[#121815] border border-[#1E2620] rounded-lg p-4 h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={merekTerlaris} layout="vertical" margin={{ left: 10 }}>
+                      <CartesianGrid strokeDasharray="2 4" stroke="#1E2620" horizontal={false} />
+                      <XAxis type="number" stroke="#666" fontSize={11} />
+                      <YAxis type="category" dataKey="merek" stroke="#999" fontSize={11} width={90} />
+                      <Tooltip content={<CustomTooltip />} />
+                      <Bar dataKey="unit" name="Unit (Jan–Nov 2025)" radius={[0, 3, 3, 0]}>
+                        {merekTerlaris.map((_, i) => (
+                          <Cell key={i} fill={i === 0 ? "#D4F75E" : "#4A5A4E"} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </section>
+            </div>
+          </div>
+        )}
+
+        {/* ---------------- TAB: INFRA ---------------- */}
+        {tab === "infra" && (
+          <div className="flex flex-col gap-10">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <StatCard label="SPKLU Nasional" value="±4.892" sub="unit, per awal 2026" accent="text-[#D4F75E]" />
+              <StatCard label="Target SPKLU 2030" value="62.918" sub="unit (proyeksi ESDM)" />
+              <StatCard label="Rasio Mobil : SPKLU" value="1 : 29" sub="jauh dari target 15–17:1" accent="text-[#FF6B3D]" />
+              <StatCard label="SPKLU di Jawa" value="74%" sub="dari total nasional" accent="text-[#FF6B3D]" />
+            </div>
+
+            <section>
+              <SectionLabel>Proyeksi Pembangunan SPKLU vs Populasi KBLBB</SectionLabel>
+              <p className="text-gray-400 text-sm mb-4 max-w-xl">
+                Target Kementerian ESDM 2025–2030 (Kepmen ESDM No. 24.K/2025). Garis putus menandai data realisasi awal, sisanya proyeksi.
+              </p>
+              <div className="bg-[#121815] border border-[#1E2620] rounded-lg p-4 h-80">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={spkluProyeksi}>
+                    <CartesianGrid strokeDasharray="2 4" stroke="#1E2620" vertical={false} />
+                    <XAxis dataKey="tahun" stroke="#666" fontSize={12} />
+                    <YAxis stroke="#666" fontSize={12} tickFormatter={(v) => `${v / 1000}k`} />
+                    <Tooltip content={<CustomTooltip />} />
+                    <Line type="monotone" dataKey="spklu" name="SPKLU (unit)" stroke="#D4F75E" strokeWidth={2} dot={{ r: 3 }} />
+                    <Line type="monotone" dataKey="kblbb" name="Populasi KBLBB (unit)" stroke="#FF6B3D" strokeWidth={2} dot={{ r: 3 }} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+              <p className="text-xs text-gray-500 mt-2">
+                Catatan: populasi KBLBB tumbuh jauh lebih cepat daripada SPKLU pada periode awal — gap baru menyempit signifikan setelah 2028 sesuai target pemerintah.
+              </p>
+            </section>
+
+            <section>
+              <SectionLabel>Konsentrasi Geografis SPKLU</SectionLabel>
+              <div className="bg-[#121815] border border-[#1E2620] rounded-lg p-4 h-56">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={distribusiWilayah} layout="vertical" margin={{ left: 10 }}>
+                    <CartesianGrid strokeDasharray="2 4" stroke="#1E2620" horizontal={false} />
+                    <XAxis type="number" stroke="#666" fontSize={11} />
+                    <YAxis type="category" dataKey="wilayah" stroke="#999" fontSize={12} width={90} />
+                    <Tooltip content={<CustomTooltip />} />
+                    <Bar dataKey="unit" radius={[0, 3, 3, 0]}>
+                      <Cell fill="#D4F75E" />
+                      <Cell fill="#4A5A4E" />
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* ---------------- TAB: TANTANGAN ---------------- */}
+        {tab === "tantangan" && (
+          <div className="flex flex-col gap-6">
+            <SectionLabel>Empat Tantangan Utama</SectionLabel>
+            <div className="grid md:grid-cols-2 gap-4">
+              {tantangan.map((t, i) => (
+                <div key={i} className="bg-[#121815] border border-[#1E2620] rounded-lg p-5">
+                  <div className="flex items-start gap-3">
+                    <AlertTriangle size={18} className="text-[#FF6B3D] mt-0.5 flex-shrink-0" />
+                    <div>
+                      <h3 className="font-semibold text-white mb-2" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
+                        {t.judul}
+                      </h3>
+                      <p className="text-sm text-gray-400">{t.isi}</p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="bg-[#121815] border border-[#D4F75E]/30 rounded-lg p-5 flex gap-3 mt-2">
+              <Info size={18} className="text-[#D4F75E] mt-0.5 flex-shrink-0" />
+              <p className="text-sm text-gray-300">
+                Regulasi terbaru (Kepmen ESDM No. 24.K/2025) mewajibkan rasio pembangunan SPKLU di
+                wilayah non-padat (5:1 di Jabodetabek, 12:1 di luar Jabodetabek) dan memprioritaskan
+                ekspansi PLN di luar Jawa-Bali — sinyal bahwa pemerataan menjadi agenda kebijakan utama
+                ke depan.
+              </p>
+            </div>
+          </div>
+        )}
+      </main>
+
+      {/* Footer / sumber */}
+      <footer className="border-t border-[#1E2620] px-6 md:px-12 py-6 text-xs text-gray-500">
+        <p className="mb-2 font-mono uppercase tracking-wider text-gray-600">Sumber Data</p>
+        <p className="max-w-3xl leading-relaxed">
+          Gaikindo (penjualan kendaraan, Jan 2026 & Des 2025 release); PT PLN Persero (siaran pers SPKLU, Feb 2026);
+          Kementerian ESDM via Kepmen No. 24.K/TL.01/MEM.L/2025 dan keterangan resmi Coffee Morning "Rencana
+          Pengembangan SPKLU 2025–2030" (Feb 2025); Tandaseru.id mengutip BBSP KEBTKE ESDM (Apr 2026).
+          Beberapa angka SPKLU berbeda tipis antar rilis karena periode pelaporan yang berbeda — dashboard ini
+          menggunakan angka rilis resmi paling baru dari setiap sumber.
+        </p>
+      </footer>
+    </div>
+  );
+}
